@@ -48,8 +48,16 @@ class Config:
     max_illuminance_lux: float = 20.0  # Illuminance at/above which brightness is maxed out
 
     @classmethod
-    def from_file(cls, config_path: str = "/etc/gamepad-led-service/config.json") -> 'Config':
+    def default_path(cls) -> str:
+        """Default config location: $XDG_CONFIG_HOME/lumapad/lumapad.json"""
+        base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+        return os.path.join(base, "lumapad", "lumapad.json")
+
+    @classmethod
+    def from_file(cls, config_path: Optional[str] = None) -> 'Config':
         """Load configuration from JSON file"""
+        if config_path is None:
+            config_path = cls.default_path()
         if os.path.exists(config_path):
             logger.debug(f"Loading config from {config_path}")
             with open(config_path, 'r') as f:
@@ -737,7 +745,7 @@ class GamepadLEDService:
 
 def main():
     """Entry point"""
-    config = Config.from_file("config.json")
+    config = Config.from_file()
     # Configure logging
     logging.basicConfig(
         level=getattr(logging, config.log_level.upper()),
