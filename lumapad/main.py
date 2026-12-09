@@ -148,9 +148,11 @@ class BrightnessLEDController(LEDController):
     which is read dynamically from `max_brightness` rather than assumed.
     """
 
-    def __init__(self, device_path: str, max_illuminance_lux: float = 20.0, label: str = "LED"):
+    def __init__(self, device_path: str, max_illuminance_lux: float = 20.0, label: str = "LED",
+                 min_brightness: int = 1):
         super().__init__(device_path, max_illuminance_lux)
         self.label = label
+        self.min_brightness = min_brightness
         self.brightness_path = os.path.join(device_path, "brightness")
         self.max_brightness_path = os.path.join(device_path, "max_brightness")
         self.initial_brightness = None  # Cache the current brightness
@@ -193,7 +195,9 @@ class BrightnessLEDController(LEDController):
             # spuriously lighting it up.
             return True
 
-        brightness = self._calculate_brightness(illuminance, 1, self.max_brightness)
+        brightness = self._calculate_brightness(
+            illuminance, min(self.min_brightness, self.max_brightness), self.max_brightness
+        )
         logger.debug(f"Setting {self.label} ({self.device_name}) brightness to {brightness}")
         return self._write_sysfs(self.brightness_path, brightness)
 
@@ -201,7 +205,7 @@ class BrightnessLEDController(LEDController):
 class PS5DualsenseController(LEDController):
     """PS5 DualSense controller RGB LED control"""
 
-    MIN_COMPONENT = 1  # Lowest value (0-255) the brightest channel is scaled down to
+    MIN_COMPONENT = 5  # Lowest value (0-255) the brightest channel is scaled down to
 
     def __init__(self, device_path: str, max_illuminance_lux: float = 20.0):
         super().__init__(device_path, max_illuminance_lux)
@@ -584,7 +588,7 @@ class GamepadLEDService:
         # device, so it has no backing driver module to verify)
         if led_entry.lower().startswith("8bitdo:"):
             trace(f"Device: {led_entry} is an 8BitDo device, adding")
-            return functools.partial(BrightnessLEDController, label="8BitDo")
+            return functools.partial(BrightnessLEDController, label="8BitDo", min_brightness=30)
 
         # Xbox One controller - plain brightness/max_brightness LED
         if "gip" in led_entry:
