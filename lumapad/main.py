@@ -524,6 +524,35 @@ class GamepadLEDService:
 
         return os.path.basename(resolved)
 
+    EIGHTBITDO_VENDOR_ID = "2dc8"
+
+    def _get_usb_vendor_id(self, led_path: str) -> Optional[str]:
+        """
+        Resolve the USB vendor ID of the device backing a LED sysfs entry,
+        by walking up from its `device` symlink until an `idVendor` file is
+        found. Returns the lowercase hex ID (e.g. "2dc8") or None.
+        """
+        try:
+            current = os.path.realpath(os.path.join(led_path, "device"))
+        except OSError:
+            return None
+
+        while current and current != os.path.dirname(current):
+            id_path = os.path.join(current, "idVendor")
+            if os.path.exists(id_path):
+                value = self._read_sysfs_simple(id_path)
+                return value.lower() if value else None
+            current = os.path.dirname(current)
+        return None
+
+    @staticmethod
+    def _read_sysfs_simple(path: str) -> Optional[str]:
+        try:
+            with open(path, 'r') as f:
+                return f.read().strip()
+        except (IOError, OSError):
+            return None
+
     def _get_controller_type(self, led_entry: str, led_path: str) -> Optional[Callable[..., LEDController]]:
         """
         Determine controller factory from LED entry name and backing driver
@@ -533,8 +562,19 @@ class GamepadLEDService:
         # Xbox 360-style controller (xpad driver) - no real brightness
         # control, so it's managed separately as a heartbeat-blink pad
         if "xpad" in led_entry:
+            # 8BitDo pads also bind to xpad, but that LED does nothing - their
+            # real LED is the separate "8bitdo:*" entry handled below
+            if self._get_usb_vendor_id(led_path) == self.EIGHTBITDO_VENDOR_ID:
+                trace(f"Device: {led_entry} is an 8BitDo pad's inert xpad LED, skipping")
+                return None
             trace(f"Device: {led_entry} is an xpad (Xbox 360-style) device, adding")
             return XpadController
+
+        # 8BitDo controller - plain brightness/max_brightness LED (a uleds
+        # device, so it has no backing driver module to verify)
+        if led_entry.lower().startswith("8bitdo:"):
+            trace(f"Device: {led_entry} is an 8BitDo device, adding")
+            return functools.partial(BrightnessLEDController, label="8BitDo")
 
         # Xbox One controller - plain brightness/max_brightness LED
         if "gip" in led_entry:
