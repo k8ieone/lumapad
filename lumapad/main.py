@@ -201,6 +201,8 @@ class BrightnessLEDController(LEDController):
 class PS5DualsenseController(LEDController):
     """PS5 DualSense controller RGB LED control"""
 
+    MIN_COMPONENT = 1  # Lowest value (0-255) the brightest channel is scaled down to
+
     def __init__(self, device_path: str, max_illuminance_lux: float = 20.0):
         super().__init__(device_path, max_illuminance_lux)
         self.multi_intensity_path = os.path.join(device_path, "multi_intensity")
@@ -254,6 +256,14 @@ class PS5DualsenseController(LEDController):
 
         # Scale each component proportionally
         scaled = tuple(int(c * scale_factor) for c in color)
+
+        # Never turn the LED fully off: keep the strongest channel at the
+        # minimum so the pad stays faintly visible in the dark
+        if max(scaled) < self.MIN_COMPONENT:
+            scaled = tuple(
+                self.MIN_COMPONENT if c == max_component else scaled[i]
+                for i, c in enumerate(color)
+            )
 
         return scaled
 
